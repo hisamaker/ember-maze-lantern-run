@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Maze — Lantern Run</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    background: #0b0f1c;
+    color: #eef1ff;
+    overflow: hidden;
+  }
+  #app { display: flex; height: 100vh; width: 100vw; }
+
+  /* ---------- left HUD panel ---------- */
+  #hud {
+    width: 314px; flex: 0 0 314px;
+    background: linear-gradient(180deg, #171e36 0%, #11172b 100%);
+    border-right: 3px solid #2b3560;
+    padding: 12px 16px 10px;
+    display: flex; flex-direction: column; gap: 7px;
+    overflow: hidden;
+  }
+  #gameTitle { font-size: 27px; font-weight: 800; letter-spacing: 1px; color: #ffb84d; line-height: 1.05; }
+  #gameSubtitle { font-size: 13px; font-weight: 700; letter-spacing: 3px; color: #7fe7dc; margin-top: 2px; }
+  .hudCard {
+    background: #1d2647; border: 2px solid #39477e; border-radius: 12px;
+    padding: 8px 12px;
+  }
+  .statRow { display: flex; justify-content: space-between; align-items: baseline; }
+  .statLabel { font-size: 14px; font-weight: 800; letter-spacing: 1.2px; color: #a9b6e8; }
+  #difficultyValue { font-size: 17px; }
+  .statValue { font-size: 30px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }
+  .statValue.small { font-size: 19px; }
+  #mapPercentValue { color: #7fe7dc; }
+  #mapProgressTrack { height: 12px; background: #0d1226; border-radius: 6px; margin-top: 5px; overflow: hidden; border: 1px solid #39477e; }
+  #mapProgressFill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffb84d, #7fe7dc); border-radius: 6px; }
+  #minimapCanvas { width: 100%; height: 126px; display: block; background: #0d1226; border-radius: 8px; margin-top: 7px; }
+  .miniCaption { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: #8fa0d8; margin-top: 5px; text-align: center; }
+  #keysRow { display: flex; align-items: center; gap: 8px; }
+  .keyIcon {
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 3px solid #5a648f; color: #5a648f;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 800; background: #141b36;
+  }
+  .keyIcon.collected { border-color: #ffd23e; color: #ffd23e; background: #4a3a08; box-shadow: 0 0 10px rgba(255,210,62,.65); }
+  #compassRow { display: flex; align-items: center; gap: 12px; }
+  #compassDial {
+    width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%;
+    border: 3px solid #2dd4bf; background: #0d2b2b; position: relative;
+  }
+  #compassArrow {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 25px; line-height: 1; color: #2dd4bf;
+    text-shadow: 0 0 8px rgba(45,212,191,.8);
+  }
+  #exitDistanceValue { font-size: 21px; font-weight: 800; color: #7fe7dc; }
+  #legendRow { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  .legendItem { display: flex; align-items: center; gap: 5px; }
+  .legendDot { width: 15px; height: 15px; border-radius: 50%; display: inline-block; border: 2px solid rgba(255,255,255,.75); }
+  .legendYou { background: #ffb84d; } .legendExit { background: #2dd4bf; }
+  .legendKey { background: #ffd23e; } .legendWisp { background: #c084fc; }
+  #buttonGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    font-family: inherit; cursor: pointer; border-radius: 10px;
+    border: 2px solid #4a5aa8; background: #27336b; color: #ffffff;
+    font-size: 15px; font-weight: 800; letter-spacing: 1px; padding: 9px 6px;
+  }
+  button:hover { background: #34438c; border-color: #7fe7dc; }
+  button:active { transform: translateY(1px); }
+  #controlsHint { font-size: 12px; line-height: 1.55; color: #a9b6e8; font-weight: 600; }
+  #controlsHint b { color: #ffffff; }
+
+  /* ---------- main stage ---------- */
+  #stage { flex: 1; position: relative; background: #0b0f1c; min-width: 0; }
+  #mazeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(7, 10, 22, 0.55); z-index: 5;
+  }
+  .overlay.visible { display: flex; }
+  .panel {
+    background: linear-gradient(180deg, #1d2647, #141b36);
+    border: 3px solid #4a5aa8; border-radius: 18px;
+    padding: 26px 34px; text-align: center; max-width: 620px; width: 88%;
+    box-shadow: 0 18px 60px rgba(0,0,0,.65);
+  }
+  .panel h1 { font-size: 46px; font-weight: 800; letter-spacing: 1px; color: #ffb84d; line-height: 1.05; }
+  .panel h2 { font-size: 17px; font-weight: 800; letter-spacing: 5px; color: #7fe7dc; margin: 4px 0 12px; }
+  .panel p { font-size: 16px; line-height: 1.5; color: #dbe2ff; }
+  .difficultyRow { display: flex; gap: 10px; justify-content: center; margin: 16px 0 6px; }
+  .difficultyButton { flex: 1; padding: 12px 4px; font-size: 16px; line-height: 1.35; }
+  .difficultyButton span { display: block; font-size: 12px; font-weight: 700; color: #a9b6e8; letter-spacing: 0; }
+  .difficultyButton.selected { border-color: #ffb84d; background: #4a3410; }
+  .howToPlay {
+    text-align: left; background: #11172b; border: 2px solid #39477e; border-radius: 12px;
+    padding: 12px 18px; margin-top: 14px; font-size: 15px; line-height: 1.65; color: #dbe2ff;
+  }
+  .howToPlay b { color: #ffd23e; }
+  .featureList { margin-top: 12px; font-size: 14px; font-weight: 700; color: #7fe7dc; letter-spacing: .5px; line-height: 1.6; }
+  #winStars { font-size: 54px; letter-spacing: 10px; color: #ffd23e; text-shadow: 0 0 22px rgba(255,210,62,.8); line-height: 1.1; }
+  #winStars .dimStar { color: #46507e; text-shadow: none; }
+  .winStatsGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+  .winStat { background: #11172b; border: 2px solid #39477e; border-radius: 12px; padding: 10px; }
+  .winStat .statLabel { display: block; }
+  .winStat .statValue { font-size: 30px; }
+  .panelButtonRow { display: flex; gap: 12px; justify-content: center; margin-top: 8px; }
+  .panelButtonRow button { flex: 1; padding: 13px 8px; font-size: 17px; }
+  .primaryButton { background: #0f766e; border-color: #2dd4bf; }
+  .primaryButton:hover { background: #14a08f; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="hud">
+    <div>
+      <div id="gameTitle">EMBER MAZE</div>
+      <div id="gameSubtitle">LANTERN RUN</div>
+    </div>
+
+    <div class="hudCard">
+      <div class="statRow"><span class="statLabel">TIME</span><span class="statValue" id="timeValue">00:00</span></div>
+      <div class="statRow"><span class="statLabel">STEPS</span><span class="statValue" id="stepsValue">0</span></div>
+    </div>
+
+    <div class="hudCard">
+      <div class="statRow"><span class="statLabel">MAP</span><span class="statValue small" id="mapPercentValue">0% EXPLORED</span></div>
+      <div id="mapProgressTrack"><div id="mapProgressFill"></div></div>
+      <canvas id="minimapCanvas" width="528" height="296"></canvas>
+      <div class="miniCaption">MINIMAP — FILLS IN AS YOU EXPLORE</div>
+    </div>
+
+    <div class="hudCard">
+      <div class="statRow">
+        <span class="statLabel">KEYS</span>
+        <span id="keysRow"></span>
+        <span class="statValue small" id="keysValue">0/3</span>
+      </div>
+    </div>
+
+    <div class="hudCard" id="compassRow">
+      <div id="compassDial"><div id="compassArrow">&#9650;</div></div>
+      <div>
+        <div class="statLabel">EXIT COMPASS</div>
+        <div id="exitDistanceValue">EXIT — CELLS</div>
+      </div>
+    </div>
+
+    <div class="hudCard">
+      <div class="statRow"><span class="statLabel">DIFFICULTY</span><span class="statValue small" id="difficultyValue">CARTOGRAPHER</span></div>
+      <div class="statRow"><span class="statLabel">SEED</span><span class="statValue small" id="seedValue">#7</span></div>
+      <div class="statRow"><span class="statLabel">BEST TIME</span><span class="statValue small" id="bestTimeValue">--:--</span></div>
+    </div>
+
+    <div class="hudCard" id="legendRow">
+      <span class="legendItem"><span class="legendDot legendYou"></span>YOU</span>
+      <span class="legendItem"><span class="legendDot legendExit"></span>EXIT</span>
+      <span class="legendItem"><span class="legendDot legendKey"></span>KEY</span>
+      <span class="legendItem"><span class="legendDot legendWisp"></span>WISP</span>
+    </div>
+
+    <div id="buttonGrid">
+      <button id="pauseButton" type="button">PAUSE</button>
+      <button id="restartButton" type="button">RESTART</button>
+      <button id="newMazeButton" type="button">NEW MAZE</button>
+      <button id="soundButton" type="button">SOUND ON</button>
+    </div>
+
+    <div id="controlsHint">
+      <b>WASD / ARROWS</b> move &nbsp; <b>CLICK</b> pathfind<br>
+      <b>P</b> pause &nbsp; <b>R</b> restart &nbsp; <b>N</b> new maze &nbsp; <b>M</b> mute
+    </div>
+  </aside>
+
+  <main id="stage">
+    <canvas id="mazeCanvas" width="960" height="800"></canvas>
+
+    <div class="overlay" id="titleOverlay">
+      <div class="panel">
+        <h1>EMBER MAZE</h1>
+        <h2>LANTERN RUN</h2>
+        <p>Carry your lantern through the dark stone maze.<br>
+           Collect the <b style="color:#ffd23e">ember keys</b>, dodge the wisps,<br>
+           and reach the glowing <b style="color:#7fe7dc">EXIT</b> gate.</p>
+        <div class="difficultyRow" id="difficultyRow">
+          <button class="difficultyButton" type="button" data-difficulty="apprentice">APPRENTICE<span>15 x 11 maze · 3 keys · no wisps</span></button>
+          <button class="difficultyButton" type="button" data-difficulty="cartographer">CARTOGRAPHER<span>21 x 15 maze · 3 keys · 2 wisps</span></button>
+          <button class="difficultyButton" type="button" data-difficulty="master">MASTER<span>29 x 21 maze · 4 keys · 3 wisps</span></button>
+        </div>
+        <div class="howToPlay">
+          <b>HOW TO PLAY</b><br>
+          Move with <b>WASD</b> or <b>arrow keys</b> — or <b>click</b> a cell and
+          A* pathfinding walks you there.<br>
+          Your lantern reveals the map as you go. Watch <b>TIME</b>, <b>STEPS</b>
+          and <b>MAP % EXPLORED</b>. A wisp touch costs <b>+5 seconds</b>.
+        </div>
+        <div class="featureList">SEEDED MAZES · FOG OF WAR · MINIMAP · EXIT COMPASS<br>
+          STAR RATING · BEST TIMES · SYNTH SOUND</div>
+        <p id="titleBestTimes" style="margin-top:10px;font-size:14px;color:#a9b6e8;font-weight:700"></p>
+      </div>
+    </div>
+
+    <div class="overlay" id="pauseOverlay">
+      <div class="panel">
+        <h1 style="font-size:40px">PAUSED</h1>
+        <h2>LANTERN HELD STILL</h2>
+        <p id="pauseStatsLine">TIME 00:00 · STEPS 0</p>
+        <div class="panelButtonRow">
+          <button class="primaryButton" id="resumeButton" type="button">RESUME</button>
+          <button id="pauseRestartButton" type="button">RESTART</button>
+          <button id="pauseTitleButton" type="button">TITLE</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="winOverlay">
+      <div class="panel">
+        <h1 style="font-size:42px">YOU ESCAPED!</h1>
+        <h2>THE LANTERN RUN IS COMPLETE</h2>
+        <div id="winStars">★★★</div>
+        <div class="winStatsGrid">
+          <div class="winStat"><span class="statLabel">TIME</span><span class="statValue" id="winTimeValue">00:00</span></div>
+          <div class="winStat"><span class="statLabel">STEPS</span><span class="statValue" id="winStepsValue">0</span></div>
+          <div class="winStat"><span class="statLabel">KEYS COLLECTED</span><span class="statValue" id="winKeysValue">3/3</span></div>
+          <div class="winStat"><span class="statLabel">MAP EXPLORED</span><span class="statValue" id="winMapValue">0%</span></div>
+        </div>
+        <p id="winBestLine" style="font-weight:700;color:#7fe7dc"></p>
+        <div class="panelButtonRow">
+          <button class="primaryButton" id="playAgainButton" type="button">PLAY AGAIN</button>
+          <button id="winNewMazeButton" type="button">NEW MAZE</button>
+          <button id="winTitleButton" type="button">TITLE</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="src/seeded-random.js"></script>
+<script src="src/maze-generator.js"></script>
+<script src="src/pathfinding-astar.js"></script>
+<script src="src/game-state.js"></script>
+<script src="src/minimap-renderer.js"></script>
+<script src="src/maze-renderer.js"></script>
+<script src="src/audio-synth.js"></script>
+<script src="src/input-controller.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
